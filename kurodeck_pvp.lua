@@ -4,7 +4,6 @@ local RunService = game:GetService("RunService")
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local HttpService = game:GetService("HttpService")
-local TweenService = game:GetService("TweenService")
 
 local player = Players.LocalPlayer or Players.PlayerAdded:Wait()
 local playerGui = player:WaitForChild("PlayerGui")
@@ -13,13 +12,10 @@ local GUI_NAME = "kurodeck/phungminhhoa"
 local MENU_BG_IMAGE_ID = "rbxassetid://95162088913233"
 local MINI_ICON_ID = "rbxassetid://95610511215680"
 
--- Tùy chọn: điền URL API đếm active users của riêng bạn (trả JSON {"active": 25} hoặc {"count": 25}).
--- Để trống "" nếu chỉ muốn đếm người chơi hiện tại trong server.
-local PRESENCE_ENDPOINT = ""
-local PRESENCE_POLL_INTERVAL = 20
-
 local oldGui = playerGui:FindFirstChild(GUI_NAME)
 if oldGui then oldGui:Destroy() end
+local farmGui = playerGui:FindFirstChild("kurodeck/farm") -- chỉ chạy một bản một lúc
+if farmGui then farmGui:Destroy() end
 
 local DEFAULT_CONFIG_TEXT = [[{"GrassDetailStrands":0,"GrayCharactersOnFixLag":true,"KeepDivePortalOnFixLag":true,"VfxFolders":["PortalFX","DivePortal","Effects"]}]]
 
@@ -32,8 +28,8 @@ local JSON_PROFILE = {
 
 local CONFIG = {
 	LockTtl = 12.0, MaxLocks = 2048, QueueBudget = 220, RaceInterval = 1.5, WaterOffsetY = -2.5,
-	MinSpeed = 16, MaxSpeed = 120, DefaultSpeed = 48,
-	MinJump = 50, MaxJump = 180, DefaultJump = 105,
+	MinSpeed = 16, MaxSpeed = 300, DefaultSpeed = 300,
+	MinJump = 50, MaxJump = 300, DefaultJump = 300,
 }
 
 local VFX_CONTAINER_HINTS = {
@@ -88,95 +84,7 @@ local state = {
 	autoV3 = false, autoV4 = false, activeGroup = "ParticleTrail",
 	hue = 0.15, sat = 0.75, val = 1.0, selected = colorPresets[1].Particle,
 	fixLagConfigRaw = DEFAULT_CONFIG_TEXT,
-	lang = "en", -- "en" | "vi"
-	activeUsers = #Players:GetPlayers(),
-	activeSource = "server", -- "server" | "api"
 }
-
-local I18N = {
-	en = {
-		Tab_Combat = "Combat", Tab_ESP = "ESP", Tab_Movement = "Movement",
-		Tab_Color = "Color", Tab_Template = "Template", Tab_Misc = "Misc",
-		ActiveLabel = "%d active", ActiveRefreshed = "Active updated: %d (%s)",
-		ReadyStatus = "Ready - FixLag Config + 2-pass VFX",
-		AssignGroup = "Assign Group", AddColor = "+ Add Color", ApplyVFX = "Apply VFX",
-		ClearVFX = "Clear VFX", ClearAll = "Clear All",
-		Assigned = "Assigned ", VfxEnabled = "VFX color enabled", VfxCleared = "VFX color cleared",
-		AllCleared = "All cleared", Preset = "Preset: ",
-		WalkSpeed = "WalkSpeed", JumpPower = "JumpPower / Height",
-		SpeedBoost = "Speed Boost", HighJump = "High Jump", WalkOnWater = "Walk on Water",
-		WaterPlane = "WaterBase Plane",
-		AutoRaceV3 = "Auto Race V3", AutoRaceV4 = "Auto Race V4",
-		FixLag = "Fix Lag (Grey Chars + Keep VFX)", FixLagOn = "Fix Lag ON", FixLagOff = "Fix Lag OFF",
-		CfgTitle = "FixLag Config (JSON / key=value / VFX folder name)",
-		CfgPlaceholder = "Paste FixLag Config here...",
-		Apply = "Apply", Reset = "Reset", Idle = "Idle", DefaultRestored = "Default restored",
-		CfgEmpty = "FixLag Config is empty", CfgJson = "JSON FixLag Config applied", CfgApplied = "Config applied",
-		CombatReady = "Combat Ready (Target: %s)", TargetBtn = "Target: %s", TargetSwitched = "Target switched to %s",
-		Silent = "Silent Aim (FOV)", Silent360 = "Silent Aim 360°", SoruAim = "Soru Aim",
-		Aimbot = "Aimbot (Camera)", Fast = "Fast Attack", Far = "Far Attack", Attack = "Auto Attack",
-		SilentRange = "Silent Range", FovRadius = "Silent FOV", SoruRange = "Soru Range",
-		FarRadius = "Far Radius", AimbotFov = "Aimbot FOV",
-		HookCheck = "Hook: checking...", HookMouse = "Hook: Mouse OK", HookBoth = "Hook: Mouse + Remote OK",
-		HookUnsup = "Hook: Unsupported", HookErr = "Hook: Error",
-		LogSkills = "Log Skills (15s)", Recording = "Recording...", Logged = "%d lines (%s)",
-		V3Key = "Keybind V3 (T)", V4Key = "Keybind V4 (Y)", AutoKen = "Auto Ken", AutoHaki = "Auto Haki (Buso)",
-		FloatOn = "ON", FloatOff = "OFF",
-		Chest = "Chest",
-		ESP_Name = "Player Name", ESP_Health = "Health (Number)", ESP_HealthBar = "Health Bar",
-		ESP_Distance = "Distance", ESP_Level = "Level", ESP_Team = "Team",
-		ESP_Bounty = "Bounty / Honor", ESP_Fruit = "Devil Fruit", ESP_Pvp = "PvP Status",
-		ESP_Weapon = "Equipped Weapon", ESP_Box = "Bounding Box", ESP_Tracer = "Tracer Line",
-		ESP_Chams = "Chams (Wallhack)", ESP_TeamColor = "Team Color",
-		ESP_MobEsp = "Mob ESP", ESP_FruitDrop = "Fruit Drop ESP", ESP_ChestEsp = "Chest ESP",
-	},
-	vi = {
-		Tab_Combat = "Chiến đấu", Tab_ESP = "ESP", Tab_Movement = "Di chuyển",
-		Tab_Color = "Màu", Tab_Template = "Mẫu", Tab_Misc = "Khác",
-		ActiveLabel = "%d đang hoạt động", ActiveRefreshed = "Đã cập nhật active: %d (%s)",
-		ReadyStatus = "Sẵn sàng - Cấu hình FixLag + VFX 2 lượt",
-		AssignGroup = "Gán nhóm", AddColor = "+ Thêm màu", ApplyVFX = "Áp dụng VFX",
-		ClearVFX = "Xóa VFX", ClearAll = "Xóa hết",
-		Assigned = "Đã gán ", VfxEnabled = "Đã bật màu VFX", VfxCleared = "Đã xóa màu VFX",
-		AllCleared = "Đã xóa tất cả", Preset = "Mẫu: ",
-		WalkSpeed = "Tốc chạy", JumpPower = "Lực nhảy / Cao",
-		SpeedBoost = "Tăng tốc", HighJump = "Nhảy cao", WalkOnWater = "Đi trên nước",
-		WaterPlane = "Mặt nước WaterBase",
-		AutoRaceV3 = "Tự tộc V3", AutoRaceV4 = "Tự tộc V4",
-		FixLag = "Giảm lag (Xám + Giữ VFX)", FixLagOn = "Giảm lag: BẬT", FixLagOff = "Giảm lag: TẮT",
-		CfgTitle = "Cấu hình FixLag (JSON / key=value / tên thư mục VFX)",
-		CfgPlaceholder = "Dán cấu hình FixLag vào đây...",
-		Apply = "Áp dụng", Reset = "Đặt lại", Idle = "Chờ", DefaultRestored = "Đã khôi phục mặc định",
-		CfgEmpty = "Cấu hình FixLag trống", CfgJson = "Đã áp dụng JSON FixLag", CfgApplied = "Đã áp dụng cấu hình",
-		CombatReady = "Combat sẵn sàng (Mục tiêu: %s)", TargetBtn = "Mục tiêu: %s", TargetSwitched = "Đã đổi mục tiêu: %s",
-		Silent = "Silent Aim (FOV)", Silent360 = "Silent Aim 360°", SoruAim = "Soru Aim",
-		Aimbot = "Aimbot (Camera)", Fast = "Đánh nhanh", Far = "Đánh xa", Attack = "Tự đánh",
-		SilentRange = "Tầm Silent", FovRadius = "FOV Silent", SoruRange = "Tầm Soru",
-		FarRadius = "Bán kính xa", AimbotFov = "FOV Aimbot",
-		HookCheck = "Hook: đang kiểm tra...", HookMouse = "Hook: Mouse OK", HookBoth = "Hook: Mouse + Remote OK",
-		HookUnsup = "Hook: Không hỗ trợ", HookErr = "Hook: Lỗi",
-		LogSkills = "Ghi skill (15s)", Recording = "Đang ghi...", Logged = "%d dòng (%s)",
-		V3Key = "Phím V3 (T)", V4Key = "Phím V4 (Y)", AutoKen = "Tự Ken", AutoHaki = "Tự Haki (Buso)",
-		FloatOn = "BẬT", FloatOff = "TẮT",
-		Chest = "Rương",
-		ESP_Name = "Tên người chơi", ESP_Health = "Máu (số)", ESP_HealthBar = "Thanh máu",
-		ESP_Distance = "Khoảng cách", ESP_Level = "Level", ESP_Team = "Phe",
-		ESP_Bounty = "Bounty / Honor", ESP_Fruit = "Trái ác quỷ đang dùng", ESP_Pvp = "Trạng thái PvP",
-		ESP_Weapon = "Vũ khí đang cầm", ESP_Box = "Khung quanh người", ESP_Tracer = "Đường chỉ tới người",
-		ESP_Chams = "Tô sáng xuyên tường", ESP_TeamColor = "Màu theo phe",
-		ESP_MobEsp = "ESP quái", ESP_FruitDrop = "ESP trái rơi trên map", ESP_ChestEsp = "ESP rương",
-	},
-}
-
-local function tr(key: string): string
-	local dict = I18N[state.lang] or I18N.en
-	return dict[key] or I18N.en[key] or key
-end
-
-local langListeners: { () -> () } = {}
-local function onLangChanged(fn: () -> ())
-	table.insert(langListeners, fn)
-end
 
 local addedColors: { Color3 } = {}
 local confirmedColors: { Color3 } = {}
@@ -205,10 +113,12 @@ local function isPointer(input)
 	return input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch
 end
 local function isPointerMove(input)
-	return input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType.Touch
+	return input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch
 end
 
-local function styleCheck(button, labelOrFn)
+-- Ô vuông bo góc ở bên phải dòng; bật thì xanh và có dấu tích trắng.
+local function styleCheck(button, label)
+	button.Text = "   " .. label
 	button.TextXAlignment = Enum.TextXAlignment.Left
 	local box = Instance.new("TextLabel", button)
 	box.Size, box.Position = UDim2.fromOffset(20, 20), UDim2.new(1, -30, 0.5, -10)
@@ -217,18 +127,12 @@ local function styleCheck(button, labelOrFn)
 	Instance.new("UICorner", box).CornerRadius = UDim.new(0, 5)
 	local stroke = Instance.new("UIStroke", box)
 	stroke.Color, stroke.Thickness = Color3.fromRGB(120, 130, 175), 1.2
-	local currentLabel = type(labelOrFn) == "function" and labelOrFn() or labelOrFn
-	local function setLabel(txt)
-		currentLabel = txt
-		button.Text = "   " .. txt
-	end
 	local function set(on)
 		box.BackgroundColor3 = on and Color3.fromRGB(45, 125, 255) or Color3.fromRGB(12, 10, 22)
 		box.Text = on and "✓" or ""
-		button.Text = "   " .. currentLabel
 	end
 	set(false)
-	return set, setLabel
+	return set
 end
 
 -- ==================== MOVEMENT ====================
@@ -263,8 +167,7 @@ local function applyMovementStats(_dt: number?)
 		if root and hum.MoveDirection.Magnitude > 0.05 then
 			local currentHoriz = Vector3.new(root.AssemblyLinearVelocity.X, 0, root.AssemblyLinearVelocity.Z).Magnitude
 			if currentHoriz < (state.speedValue * 0.72) then
-				local dir = hum.MoveDirection.Unit
-				local targetVel = dir * state.speedValue
+				local targetVel = hum.MoveDirection.Unit * state.speedValue
 				root.AssemblyLinearVelocity = Vector3.new(targetVel.X, root.AssemblyLinearVelocity.Y, targetVel.Z)
 			end
 		end
@@ -545,6 +448,7 @@ local function applyLuaFixLag(enable: boolean)
 			lagBackup.GlobalShadows, lagBackup.FogEnd = Lighting.GlobalShadows, Lighting.FogEnd
 		end
 		Lighting.GlobalShadows, Lighting.FogEnd = false, 1e6
+		-- Terrain.Decoration thường không cho script truy cập, nên để trong pcall.
 		if terrain and JSON_PROFILE.GrassDetailStrands == 0 then
 			pcall(function()
 				local old = terrain.Decoration
@@ -594,7 +498,7 @@ end
 
 local function applyFixLagConfigCode(rawText: string): (boolean, string)
 	local trimmed = string.match(rawText or "", "^%s*(.-)%s*$") or ""
-	if trimmed == "" then return false, tr("CfgEmpty") end
+	if trimmed == "" then return false, "FixLag Config is empty" end
 	table.clear(customVfxFolders)
 	local parsedJson = false
 	local okDecode, decoded = pcall(function() return HttpService:JSONDecode(trimmed) end)
@@ -626,7 +530,7 @@ local function applyFixLagConfigCode(rawText: string): (boolean, string)
 	state.fixLagConfigRaw = trimmed
 	if state.fixLag then applyLuaFixLag(false); applyLuaFixLag(true) end
 	if state.applied then sweepSeedTargets() end
-	return true, parsedJson and tr("CfgJson") or tr("CfgApplied")
+	return true, parsedJson and "JSON FixLag Config applied" or "Config applied"
 end
 
 -- ==================== AUTO RACE V3 / V4 ====================
@@ -684,16 +588,16 @@ Instance.new("UICorner", header).CornerRadius = UDim.new(0, 12)
 
 local title = Instance.new("TextLabel", header)
 title.Size, title.Position, title.BackgroundTransparency, title.Text, title.TextXAlignment =
-	UDim2.new(0,86,1,0), UDim2.fromOffset(10,0), 1, "KuroDeck", Enum.TextXAlignment.Left
+	UDim2.new(0,150,1,0), UDim2.fromOffset(12,0), 1, "KuroDeck", Enum.TextXAlignment.Left
 title.TextColor3, title.Font, title.TextSize, title.ZIndex = Color3.new(1,1,1), Enum.Font.GothamBold, 12, 5
 
 local tabOrder = {
-	{ Key = "Combat",   I18n = "Tab_Combat",   X = 98,  W = 72 },
-	{ Key = "ESP",      I18n = "Tab_ESP",      X = 174, W = 50 },
-	{ Key = "Movement", I18n = "Tab_Movement", X = 228, W = 78 },
-	{ Key = "Color",    I18n = "Tab_Color",    X = 310, W = 58 },
-	{ Key = "Template", I18n = "Tab_Template", X = 372, W = 72 },
-	{ Key = "Misc",     I18n = "Tab_Misc",     X = 448, W = 58 },
+	{ Key = "Combat",   Text = "Combat",   X = 166, W = 78 },
+	{ Key = "ESP",      Text = "ESP",      X = 248, W = 58 },
+	{ Key = "Movement", Text = "Movement", X = 310, W = 88 },
+	{ Key = "Color",    Text = "Color",    X = 402, W = 68 },
+	{ Key = "Template", Text = "Template", X = 474, W = 82 },
+	{ Key = "Misc",     Text = "Misc",     X = 560, W = 64 },
 }
 
 local pages, tabBtns = {}, {}
@@ -705,181 +609,15 @@ end
 for _, t in ipairs(tabOrder) do
 	local b = Instance.new("TextButton", header)
 	b.Size, b.Position, b.BackgroundColor3 = UDim2.fromOffset(t.W,26), UDim2.new(0,t.X,0.5,-13), Color3.fromRGB(122,74,245)
-	b.Text, b.TextColor3, b.Font, b.TextSize, b.ZIndex = tr(t.I18n), Color3.new(1,1,1), Enum.Font.GothamBold, 10.5, 5
+	b.Text, b.TextColor3, b.Font, b.TextSize, b.ZIndex = t.Text, Color3.new(1,1,1), Enum.Font.GothamBold, 10.5, 5
 	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
 	tabBtns[t.Key] = b
-	onLangChanged(function() b.Text = tr(t.I18n) end)
-
 	local p = Instance.new("ScrollingFrame", mainFrame)
 	p.Size, p.Position, p.BackgroundTransparency, p.Visible, p.ZIndex = UDim2.new(1,0,1,-56), UDim2.fromOffset(0,56), 1, (t.Key == "Combat"), 3
 	p.ScrollBarThickness, p.CanvasSize = 4, UDim2.fromOffset(0, 440)
 	pages[t.Key] = p
 	b.MouseButton1Click:Connect(function() switchTab(t.Key) end)
 end
-
--- ==================== NEON PURPLE VI / EN SWITCH ====================
-local NEON_PURPLE = Color3.fromRGB(185, 65, 255)
-local NEON_GLOW = Color3.fromRGB(215, 130, 255)
-
-local langPill = Instance.new("Frame", header)
-langPill.Name = "LangSwitch"
-langPill.Size, langPill.Position = UDim2.fromOffset(88, 28), UDim2.new(1, -126, 0.5, -14)
-langPill.BackgroundColor3, langPill.BackgroundTransparency, langPill.ZIndex = Color3.fromRGB(18, 10, 32), 0.15, 6
-Instance.new("UICorner", langPill).CornerRadius = UDim.new(1, 0)
-local langPillStroke = Instance.new("UIStroke", langPill)
-langPillStroke.Color, langPillStroke.Thickness = NEON_PURPLE, 1.6
-
-local langThumb = Instance.new("Frame", langPill)
-langThumb.Size, langThumb.Position = UDim2.new(0.5, -2, 1, -4), UDim2.fromOffset(2, 2)
-langThumb.BackgroundColor3, langThumb.ZIndex = NEON_PURPLE, 7
-Instance.new("UICorner", langThumb).CornerRadius = UDim.new(1, 0)
-local langThumbStroke = Instance.new("UIStroke", langThumb)
-langThumbStroke.Color, langThumbStroke.Thickness = NEON_GLOW, 1.2
-
-local langBar = Instance.new("Frame", langThumb)
-langBar.Size, langBar.Position = UDim2.new(0.55, 0, 0, 2), UDim2.new(0.225, 0, 1, -5)
-langBar.BackgroundColor3, langBar.BorderSizePixel, langBar.ZIndex = Color3.fromRGB(245, 210, 255), 0, 8
-Instance.new("UICorner", langBar).CornerRadius = UDim.new(1, 0)
-
-local viBtn = Instance.new("TextButton", langPill)
-viBtn.Size, viBtn.Position, viBtn.BackgroundTransparency = UDim2.fromScale(0.5, 1), UDim2.fromScale(0, 0), 1
-viBtn.Text, viBtn.Font, viBtn.TextSize, viBtn.ZIndex = "VI", Enum.Font.GothamBold, 10.5, 9
-
-local enBtn = Instance.new("TextButton", langPill)
-enBtn.Size, enBtn.Position, enBtn.BackgroundTransparency = UDim2.fromScale(0.5, 1), UDim2.fromScale(0.5, 0), 1
-enBtn.Text, enBtn.Font, enBtn.TextSize, enBtn.ZIndex = "EN", Enum.Font.GothamBold, 10.5, 9
-
-local function setLanguage(lang: string)
-	if lang ~= "vi" and lang ~= "en" then return end
-	state.lang = lang
-	local isVi = (lang == "vi")
-	TweenService:Create(langThumb, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		Position = isVi and UDim2.fromOffset(2, 2) or UDim2.new(0.5, 0, 0, 2),
-	}):Play()
-	viBtn.TextColor3 = isVi and Color3.new(1, 1, 1) or Color3.fromRGB(195, 165, 235)
-	enBtn.TextColor3 = (not isVi) and Color3.new(1, 1, 1) or Color3.fromRGB(195, 165, 235)
-	for _, fn in ipairs(langListeners) do fn() end
-end
-
-viBtn.MouseButton1Click:Connect(function() setLanguage("vi") end)
-enBtn.MouseButton1Click:Connect(function() setLanguage("en") end)
-
--- ==================== ACTIVE USERS PILL ====================
-local activePill = Instance.new("TextButton", screenGui)
-activePill.Name = "KuroDeckActivePill"
-activePill.Size, activePill.Position = UDim2.fromOffset(224, 46), UDim2.fromOffset(78, 20)
-activePill.BackgroundColor3, activePill.BackgroundTransparency = Color3.fromRGB(14, 15, 18), 0.08
-activePill.Text, activePill.AutoButtonColor, activePill.Active, activePill.ZIndex = "", false, true, 55
-Instance.new("UICorner", activePill).CornerRadius = UDim.new(1, 0)
-local activeStroke = Instance.new("UIStroke", activePill)
-activeStroke.Color, activeStroke.Thickness = Color3.fromRGB(58, 62, 74), 1.2
-
-local activeAvatar = Instance.new("ImageLabel", activePill)
-activeAvatar.Size, activeAvatar.Position = UDim2.fromOffset(34, 34), UDim2.fromOffset(6, 6)
-activeAvatar.BackgroundColor3, activeAvatar.Image, activeAvatar.ScaleType, activeAvatar.ZIndex =
-	Color3.fromRGB(24, 20, 38), MINI_ICON_ID, Enum.ScaleType.Crop, 56
-Instance.new("UICorner", activeAvatar).CornerRadius = UDim.new(1, 0)
-
-local onlineDot = Instance.new("Frame", activePill)
-onlineDot.Size, onlineDot.Position = UDim2.fromOffset(10, 10), UDim2.fromOffset(31, 4)
-onlineDot.BackgroundColor3, onlineDot.BorderSizePixel, onlineDot.ZIndex = Color3.fromRGB(130, 235, 160), 0, 58
-Instance.new("UICorner", onlineDot).CornerRadius = UDim.new(1, 0)
-local dotStroke = Instance.new("UIStroke", onlineDot)
-dotStroke.Color, dotStroke.Thickness = Color3.fromRGB(14, 15, 18), 1.6
-
-local activeTitle = Instance.new("TextLabel", activePill)
-activeTitle.Size, activeTitle.Position = UDim2.new(0, 106, 0, 18), UDim2.fromOffset(48, 6)
-activeTitle.BackgroundTransparency, activeTitle.Text = 1, "KuroDeck"
-activeTitle.TextXAlignment, activeTitle.Font, activeTitle.TextSize, activeTitle.ZIndex =
-	Enum.TextXAlignment.Left, Enum.Font.GothamBold, 13, 57
-activeTitle.TextColor3 = Color3.new(1, 1, 1)
-
-local activeSub = Instance.new("TextLabel", activePill)
-activeSub.Size, activeSub.Position = UDim2.new(0, 114, 0, 15), UDim2.fromOffset(48, 23)
-activeSub.BackgroundTransparency, activeSub.TextXAlignment = 1, Enum.TextXAlignment.Left
-activeSub.Font, activeSub.TextSize, activeSub.ZIndex = Enum.Font.GothamMedium, 10.5, 57
-activeSub.TextColor3 = Color3.fromRGB(148, 154, 168)
-
-local waveHeights = { 0.35, 0.85, 0.55, 1.0, 0.35 }
-local waveBars = {}
-local waveHolder = Instance.new("Frame", activePill)
-waveHolder.Size, waveHolder.Position = UDim2.fromOffset(26, 20), UDim2.new(1, -74, 0.5, -10)
-waveHolder.BackgroundTransparency, waveHolder.ZIndex = 1, 57
-for i, h in ipairs(waveHeights) do
-	local bar = Instance.new("Frame", waveHolder)
-	bar.Size = UDim2.fromOffset(3, math.max(3, math.floor(16 * h)))
-	bar.Position = UDim2.fromOffset((i - 1) * 5, math.floor((20 - 16 * h) / 2))
-	bar.BackgroundColor3, bar.BorderSizePixel, bar.ZIndex = Color3.fromRGB(235, 240, 250), 0, 58
-	Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
-	waveBars[i] = bar
-end
-
-local activeBadge = Instance.new("TextLabel", activePill)
-activeBadge.Size, activeBadge.Position = UDim2.fromOffset(34, 34), UDim2.new(1, -40, 0.5, -17)
-activeBadge.BackgroundColor3, activeBadge.Font, activeBadge.TextSize, activeBadge.ZIndex =
-	Color3.fromRGB(36, 38, 44), Enum.Font.GothamBold, 12.5, 57
-activeBadge.TextColor3 = Color3.fromRGB(235, 238, 245)
-Instance.new("UICorner", activeBadge).CornerRadius = UDim.new(1, 0)
-
-local statusLbl: TextLabel
-
-local function syncActivePill()
-	local n = math.max(0, math.floor(state.activeUsers))
-	activeSub.Text = string.format(tr("ActiveLabel"), n)
-	activeBadge.Text = tostring(n)
-	onlineDot.BackgroundColor3 = (state.activeSource == "api") and Color3.fromRGB(130, 235, 160) or Color3.fromRGB(190, 140, 255)
-end
-onLangChanged(syncActivePill)
-
-local function refreshActiveUsers()
-	local fallbackCount = #Players:GetPlayers()
-	if PRESENCE_ENDPOINT ~= "" then
-		local ok, res = pcall(function()
-			local req = (syn and syn.request) or (http and http.request) or request
-			if req then
-				local r = req({ Url = PRESENCE_ENDPOINT, Method = "GET" })
-				return r and r.Body
-			end
-			return game:HttpGet(PRESENCE_ENDPOINT)
-		end)
-		if ok and type(res) == "string" and res ~= "" then
-			local decodedOk, decoded = pcall(function() return HttpService:JSONDecode(res) end)
-			local val = decodedOk and type(decoded) == "table" and (decoded.active or decoded.count or decoded.users)
-			if type(val) == "number" then
-				state.activeUsers = val
-				state.activeSource = "api"
-				syncActivePill()
-				return
-			end
-		end
-	end
-	state.activeUsers = fallbackCount
-	state.activeSource = "server"
-	syncActivePill()
-end
-
-activePill.MouseButton1Click:Connect(function()
-	refreshActiveUsers()
-	if statusLbl then
-		local src = (state.activeSource == "api") and "API" or "Server"
-		statusLbl.Text = string.format(tr("ActiveRefreshed"), state.activeUsers, src)
-	end
-end)
-
-trackConn(Players.PlayerAdded:Connect(function()
-	if state.activeSource == "server" then refreshActiveUsers() end
-end))
-trackConn(Players.PlayerRemoving:Connect(function()
-	if state.activeSource == "server" then task.defer(refreshActiveUsers) end
-end))
-
-task.spawn(function()
-	refreshActiveUsers()
-	while playerGui.Parent do
-		task.wait(PRESENCE_POLL_INTERVAL)
-		refreshActiveUsers()
-	end
-end)
 
 -- ==================== COLOR TAB ====================
 local wheelSize = 132
@@ -954,32 +692,31 @@ local function renderPalette()
 end
 renderPalette()
 
-statusLbl = Instance.new("TextLabel", pages.Color)
+local statusLbl = Instance.new("TextLabel", pages.Color)
 statusLbl.Size, statusLbl.Position, statusLbl.BackgroundTransparency, statusLbl.TextXAlignment =
 	UDim2.new(1,-36,0,24), UDim2.fromOffset(18,162), 1, Enum.TextXAlignment.Left
 statusLbl.TextColor3, statusLbl.Font, statusLbl.TextSize, statusLbl.ZIndex, statusLbl.Text =
-	Color3.new(1,1,1), Enum.Font.GothamBold, 12, 4, tr("ReadyStatus")
+	Color3.new(1,1,1), Enum.Font.GothamBold, 12, 4, "Ready - FixLag Config + 2-pass VFX"
 
-local function makeAction(i18nKey, x, w, bg)
+local function makeAction(text, x, w, bg)
 	local b = Instance.new("TextButton", pages.Color)
 	b.Size, b.Position, b.BackgroundColor3 = UDim2.fromOffset(w,44), UDim2.fromOffset(x,240), bg
-	b.Text, b.TextColor3, b.Font, b.TextSize, b.ZIndex = tr(i18nKey), Color3.new(1,1,1), Enum.Font.GothamBold, 12, 4
+	b.Text, b.TextColor3, b.Font, b.TextSize, b.ZIndex = text, Color3.new(1,1,1), Enum.Font.GothamBold, 12, 4
 	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 9)
-	onLangChanged(function() b.Text = tr(i18nKey) end)
 	return b
 end
 
-local assignBtn = makeAction("AssignGroup", 18, 118, Color3.fromRGB(132,68,255))
-local addBtn = makeAction("AddColor", 144, 118, Color3.fromRGB(78,92,245))
-local confirmBtn = makeAction("ApplyVFX", 270, 156, Color3.fromRGB(38,175,108))
-local clearBtn = makeAction("ClearVFX", 434, 132, Color3.fromRGB(224,118,34))
-local clearAllBtn = makeAction("ClearAll", 574, 128, Color3.fromRGB(214,58,86))
+local assignBtn = makeAction("Assign Group", 18, 118, Color3.fromRGB(132,68,255))
+local addBtn = makeAction("+ Add Color", 144, 118, Color3.fromRGB(78,92,245))
+local confirmBtn = makeAction("Apply VFX", 270, 156, Color3.fromRGB(38,175,108))
+local clearBtn = makeAction("Clear VFX", 434, 132, Color3.fromRGB(224,118,34))
+local clearAllBtn = makeAction("Clear All", 574, 128, Color3.fromRGB(214,58,86))
 
-assignBtn.MouseButton1Click:Connect(function() groupAssignments[state.activeGroup] = state.selected; statusLbl.Text = tr("Assigned") .. state.activeGroup end)
+assignBtn.MouseButton1Click:Connect(function() groupAssignments[state.activeGroup] = state.selected; statusLbl.Text = "Assigned " .. state.activeGroup end)
 addBtn.MouseButton1Click:Connect(function() table.insert(addedColors, state.selected); renderPalette() end)
-confirmBtn.MouseButton1Click:Connect(function() state.applied = true; table.insert(confirmedColors, state.selected); resetColors(); sweepSeedTargets(); statusLbl.Text = tr("VfxEnabled") end)
-clearBtn.MouseButton1Click:Connect(function() state.applied = false; table.clear(confirmedColors); resetColors(); statusLbl.Text = tr("VfxCleared") end)
-clearAllBtn.MouseButton1Click:Connect(function() state.applied = false; table.clear(addedColors); table.clear(confirmedColors); renderPalette(); resetColors(); statusLbl.Text = tr("AllCleared") end)
+confirmBtn.MouseButton1Click:Connect(function() state.applied = true; table.insert(confirmedColors, state.selected); resetColors(); sweepSeedTargets(); statusLbl.Text = "VFX color enabled" end)
+clearBtn.MouseButton1Click:Connect(function() state.applied = false; table.clear(confirmedColors); resetColors(); statusLbl.Text = "VFX color cleared" end)
+clearAllBtn.MouseButton1Click:Connect(function() state.applied = false; table.clear(addedColors); table.clear(confirmedColors); renderPalette(); resetColors(); statusLbl.Text = "All cleared" end)
 
 -- ==================== TEMPLATE TAB ====================
 local tplGrid = Instance.new("Frame", pages.Template)
@@ -996,14 +733,14 @@ for _, preset in ipairs(colorPresets) do
 		groupAssignments.ParticleTrail, groupAssignments.BeamLight, groupAssignments.PartMesh = preset.Particle, preset.Beam, preset.Part
 		state.hue, state.sat, state.val = preset.Particle:ToHSV(); syncColorUI()
 		state.applied = true; resetColors(); sweepSeedTargets()
-		statusLbl.Text = tr("Preset") .. preset.Name
+		statusLbl.Text = "Preset: " .. preset.Name
 	end)
 end
 
 -- ==================== MOVEMENT TAB ====================
 local activeSliderDrag: ((number) -> ())? = nil
 
-local function makeSliderBox(parent, y, labelKey, minVal, maxVal, initVal, onChanged)
+local function makeSliderBox(parent, y, labelText, minVal, maxVal, initVal, onChanged)
 	local box = Instance.new("Frame", parent)
 	box.Size, box.Position, box.BackgroundColor3, box.BackgroundTransparency, box.Visible, box.ZIndex =
 		UDim2.new(1,-36,0,46), UDim2.fromOffset(18,y), Color3.fromRGB(18,14,34), 0.35, false, 5
@@ -1023,13 +760,11 @@ local function makeSliderBox(parent, y, labelKey, minVal, maxVal, initVal, onCha
 	knob.Size, knob.AnchorPoint, knob.BackgroundColor3, knob.ZIndex =
 		UDim2.fromOffset(18,18), Vector2.new(0.5,0.5), Color3.new(1,1,1), 8
 	Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
-	local currentVal = initVal
 	local function show(val)
-		currentVal = val
 		local alpha = math.clamp((val - minVal) / (maxVal - minVal), 0, 1)
 		fill.Size = UDim2.fromScale(alpha, 1)
 		knob.Position = UDim2.new(alpha, 0, 0.5, 0)
-		lbl.Text = string.format("%s: %d", tr(labelKey), val)
+		lbl.Text = string.format("%s: %d", labelText, val)
 	end
 	local function setFromX(absX: number)
 		local alpha = math.clamp((absX - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1)
@@ -1038,7 +773,6 @@ local function makeSliderBox(parent, y, labelKey, minVal, maxVal, initVal, onCha
 		onChanged(val)
 	end
 	show(initVal)
-	onLangChanged(function() show(currentVal) end)
 	local hit = Instance.new("TextButton", box)
 	hit.Size, hit.Position, hit.BackgroundTransparency, hit.Text, hit.ZIndex =
 		UDim2.new(1,-12,0,34), UDim2.fromOffset(6,12), 1, "", 9
@@ -1048,15 +782,14 @@ local function makeSliderBox(parent, y, labelKey, minVal, maxVal, initVal, onCha
 	return box
 end
 
-local function makeToggle(parent, y, titleKey, callback)
+local function makeToggle(parent, y, titleText, callback)
 	local btn = Instance.new("TextButton", parent)
 	btn.Size, btn.Position, btn.BackgroundColor3, btn.BackgroundTransparency =
 		UDim2.new(1,-36,0,46), UDim2.fromOffset(18,y), Color3.fromRGB(26,20,46), 0.35
 	btn.TextColor3, btn.Font, btn.TextSize, btn.ZIndex = Color3.new(1,1,1), Enum.Font.GothamBold, 13, 5
 	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 10)
-	local setCheck, setLabel = styleCheck(btn, tr(titleKey))
+	local setCheck = styleCheck(btn, titleText)
 	local enabled = false
-	onLangChanged(function() setLabel(tr(titleKey)); setCheck(enabled) end)
 	btn.MouseButton1Click:Connect(function()
 		enabled = not enabled
 		setCheck(enabled)
@@ -1068,7 +801,7 @@ end
 local speedSliderBox = makeSliderBox(pages.Movement, 68, "WalkSpeed", CONFIG.MinSpeed, CONFIG.MaxSpeed, state.speedValue, function(v)
 	state.speedValue = v; if state.speedBoost then applyMovementStats() end
 end)
-local jumpSliderBox = makeSliderBox(pages.Movement, 180, "JumpPower", CONFIG.MinJump, CONFIG.MaxJump, state.jumpValue, function(v)
+local jumpSliderBox = makeSliderBox(pages.Movement, 180, "JumpPower / Height", CONFIG.MinJump, CONFIG.MaxJump, state.jumpValue, function(v)
 	state.jumpValue = v; if state.highJump then applyMovementStats() end
 end)
 
@@ -1084,16 +817,16 @@ local function layoutMovementTab()
 	waterBtn.Position = UDim2.fromOffset(18, y)
 end
 
-speedBtn = makeToggle(pages.Movement, 14, "SpeedBoost", function(v) state.speedBoost = v; applyMovementStats(); layoutMovementTab() end)
-jumpBtn = makeToggle(pages.Movement, 120, "HighJump", function(v) state.highJump = v; applyMovementStats(); layoutMovementTab() end)
-waterBtn = makeToggle(pages.Movement, 226, "WalkOnWater", function(v) state.walkOnWater = v; waterPart.CanCollide = v end)
+speedBtn = makeToggle(pages.Movement, 14, "Speed Boost", function(v) state.speedBoost = v; applyMovementStats(); layoutMovementTab() end)
+jumpBtn = makeToggle(pages.Movement, 120, "High Jump", function(v) state.highJump = v; applyMovementStats(); layoutMovementTab() end)
+waterBtn = makeToggle(pages.Movement, 226, "Walk on Water", function(v) state.walkOnWater = v; waterPart.CanCollide = v end)
 layoutMovementTab()
 
 -- ==================== MISC TAB ====================
-makeToggle(pages.Misc, 14, "AutoRaceV3", function(v) state.autoV3 = v end)
-makeToggle(pages.Misc, 68, "AutoRaceV4", function(v) state.autoV4 = v end)
-makeToggle(pages.Misc, 122, "FixLag", function(v)
-	applyLuaFixLag(v); statusLbl.Text = v and tr("FixLagOn") or tr("FixLagOff")
+makeToggle(pages.Misc, 14, "Auto Race V3", function(v) state.autoV3 = v end)
+makeToggle(pages.Misc, 68, "Auto Race V4", function(v) state.autoV4 = v end)
+makeToggle(pages.Misc, 122, "Fix Lag (Grey Chars + Keep VFX)", function(v)
+	applyLuaFixLag(v); statusLbl.Text = v and "Fix Lag ON" or "Fix Lag OFF"
 end)
 
 local cfgBox = Instance.new("Frame", pages.Misc)
@@ -1106,24 +839,23 @@ local cfgTitle = Instance.new("TextLabel", cfgBox)
 cfgTitle.Size, cfgTitle.Position, cfgTitle.BackgroundTransparency, cfgTitle.TextXAlignment =
 	UDim2.new(1,-20,0,22), UDim2.fromOffset(10,6), 1, Enum.TextXAlignment.Left
 cfgTitle.TextColor3, cfgTitle.Font, cfgTitle.TextSize, cfgTitle.ZIndex = Color3.new(1,1,1), Enum.Font.GothamBold, 12, 6
-cfgTitle.Text = tr("CfgTitle")
+cfgTitle.Text = "FixLag Config (JSON / key=value / VFX folder name)"
 
 local cfgInput = Instance.new("TextBox", cfgBox)
 cfgInput.Size, cfgInput.Position, cfgInput.BackgroundColor3, cfgInput.BackgroundTransparency =
 	UDim2.new(1,-20,0,66), UDim2.fromOffset(10,32), Color3.fromRGB(10,8,20), 0.2
-cfgInput.Text, cfgInput.PlaceholderText, cfgInput.ClearTextOnFocus = DEFAULT_CONFIG_TEXT, tr("CfgPlaceholder"), false
+cfgInput.Text, cfgInput.PlaceholderText, cfgInput.ClearTextOnFocus = DEFAULT_CONFIG_TEXT, "Paste FixLag Config here...", false
 cfgInput.TextColor3, cfgInput.PlaceholderColor3, cfgInput.Font, cfgInput.TextSize =
 	Color3.fromRGB(235,240,255), Color3.fromRGB(140,145,175), Enum.Font.Code, 11
 cfgInput.TextXAlignment, cfgInput.TextYAlignment, cfgInput.TextWrapped, cfgInput.MultiLine, cfgInput.ZIndex =
 	Enum.TextXAlignment.Left, Enum.TextYAlignment.Top, true, true, 6
 Instance.new("UICorner", cfgInput).CornerRadius = UDim.new(0, 8)
 
-local function makeCfgButton(i18nKey, x, w, color)
+local function makeCfgButton(text, x, w, color)
 	local b = Instance.new("TextButton", cfgBox)
 	b.Size, b.Position, b.BackgroundColor3 = UDim2.fromOffset(w,36), UDim2.fromOffset(x,106), color
-	b.Text, b.TextColor3, b.Font, b.TextSize, b.ZIndex = tr(i18nKey), Color3.new(1,1,1), Enum.Font.GothamBold, 12, 6
+	b.Text, b.TextColor3, b.Font, b.TextSize, b.ZIndex = text, Color3.new(1,1,1), Enum.Font.GothamBold, 12, 6
 	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
-	onLangChanged(function() b.Text = tr(i18nKey) end)
 	return b
 end
 local applyCfgBtn = makeCfgButton("Apply", 10, 140, Color3.fromRGB(38,175,108))
@@ -1134,15 +866,7 @@ cfgStatus.Size, cfgStatus.Position, cfgStatus.BackgroundTransparency, cfgStatus.
 	UDim2.new(1,-306,0,36), UDim2.fromOffset(298,106), 1, Enum.TextXAlignment.Left
 cfgStatus.TextColor3, cfgStatus.Font, cfgStatus.TextSize, cfgStatus.ZIndex, cfgStatus.TextWrapped =
 	Color3.fromRGB(190,255,215), Enum.Font.GothamBold, 11, 6, true
-cfgStatus.Text = tr("Idle")
-
-onLangChanged(function()
-	cfgTitle.Text = tr("CfgTitle")
-	cfgInput.PlaceholderText = tr("CfgPlaceholder")
-	if cfgStatus.Text == I18N.en.Idle or cfgStatus.Text == I18N.vi.Idle then
-		cfgStatus.Text = tr("Idle")
-	end
-end)
+cfgStatus.Text = "Idle"
 
 applyCfgBtn.MouseButton1Click:Connect(function()
 	local ok, msg = applyFixLagConfigCode(cfgInput.Text)
@@ -1154,7 +878,7 @@ resetCfgBtn.MouseButton1Click:Connect(function()
 	cfgInput.Text = DEFAULT_CONFIG_TEXT
 	local ok, msg = applyFixLagConfigCode(cfgInput.Text)
 	cfgStatus.TextColor3 = ok and Color3.fromRGB(130,255,175) or Color3.fromRGB(255,125,125)
-	cfgStatus.Text = tr("DefaultRestored")
+	cfgStatus.Text = "Default restored"
 	statusLbl.Text = msg
 end)
 applyFixLagConfigCode(DEFAULT_CONFIG_TEXT)
@@ -1180,6 +904,7 @@ local function toggleMenu()
 	miniCircle.Visible = true
 end
 
+-- Kéo thả một nút; trả về hàm cho biết lần bấm vừa rồi có phải là kéo không.
 local function makeDraggable(button)
 	local dragging, dragged = false, false
 	local dragStart, startPos = Vector2.zero, button.Position
@@ -1203,7 +928,6 @@ local function makeDraggable(button)
 end
 
 local miniDragged = makeDraggable(miniCircle)
-makeDraggable(activePill)
 minBtn.MouseButton1Click:Connect(toggleMenu)
 miniCircle.MouseButton1Click:Connect(function()
 	if not miniDragged() then toggleMenu() end
@@ -1228,13 +952,6 @@ end))
 
 trackConn(RunService.Heartbeat:Connect(function()
 	rgbGrad.Rotation = (rgbGrad.Rotation + 1.2) % 360
-	local t = os.clock() * 4.5
-	for i, bar in ipairs(waveBars) do
-		local amp = 0.35 + 0.65 * math.abs(math.sin(t + i * 0.9))
-		local h = math.max(3, math.floor(16 * amp))
-		bar.Size = UDim2.fromOffset(3, h)
-		bar.Position = UDim2.fromOffset((i - 1) * 5, math.floor((20 - h) / 2))
-	end
 	if state.walkOnWater and player.Character then
 		local root = player.Character:FindFirstChild("HumanoidRootPart")
 		if root then waterPart.Position = Vector3.new(root.Position.X, CONFIG.WaterOffsetY, root.Position.Z) end
@@ -1263,6 +980,7 @@ screenGui.Destroying:Once(function()
 end)
 
 -- ==================== COMBAT & ESP MODULE ====================
+-- Bọc trong hàm riêng để không chạm giới hạn 200 biến local của Luau.
 local function buildCombatAndEsp()
 	local CollectionService = game:GetService("CollectionService")
 	local addonConns: { RBXScriptConnection } = {}
@@ -1273,19 +991,23 @@ local function buildCombatAndEsp()
 	local Config = {
 		NormalInterval = 0.4, FastInterval = 0.12, NearRadius = 12, FarRadius = 55,
 		SilentRange = 300, FovRadius = 150, AimbotFov = 180, AimSmooth = 0.22,
-		SoruRange = 180,
 		V3Key = Enum.KeyCode.T, V4Key = Enum.KeyCode.Y, AbilityInterval = 2, AbilityRange = 100,
 		WaterHeight = 112,
 		AttackRemote = "RE/RegisterAttack", HitRemote = "RE/RegisterHit",
-		ProjectileSpeed = 200,
-		MaxLead = 0.5,
+		-- Ẩn khỏi menu, sửa ở đây nếu cần.
+		HitboxSize = 40,        -- studs
+		ProjectileSpeed = 200,  -- studs/giây, CHƯA hiệu chỉnh trong game
+		MaxLead = 0.5,          -- giây đón đầu tối đa
 		HakiInterval = 1.5,
+		SoruKey = Enum.KeyCode.R, -- phím Soru, CHƯA xác minh trong game
+		SoruWindow = 0.6,         -- giây chuyển con trỏ sang mục tiêu khi dùng Soru
 	}
 
 	local State = {
 		TargetMode = "Player",
-		Silent = false, Silent360 = false, SoruAim = false, Aimbot = false, Fast = false, Far = false, Attack = false,
+		Silent = false, Silent360 = false, Aimbot = false, Fast = false, Far = false, Attack = false,
 		V3 = false, V4 = false, WaterPlane = false, AutoKen = false, AutoHaki = false,
+		SoruAim = false, LightLag = false,
 	}
 
 	local function makeAddonBtn(parent, text, x, y, w)
@@ -1297,13 +1019,12 @@ local function buildCombatAndEsp()
 	end
 
 	local refreshers = {}
-	local function makeAddonToggle(parent, key, labelKey, y, onChange, x, w)
+	local function makeAddonToggle(parent, key, label, y, onChange, x, w)
 		local btn = makeAddonBtn(parent, "", x or 18, y, w or 320)
-		local setCheck, setLabel = styleCheck(btn, tr(labelKey))
+		local setCheck = styleCheck(btn, label)
 		local function refresh() setCheck(State[key]) end
 		refresh()
 		refreshers[key] = refresh
-		onLangChanged(function() setLabel(tr(labelKey)); refresh() end)
 		btn.MouseButton1Click:Connect(function()
 			State[key] = not State[key]
 			refresh()
@@ -1312,16 +1033,15 @@ local function buildCombatAndEsp()
 		return btn
 	end
 
-	local function makeAddonStepper(parent, key, labelKey, x, y, w, step, low, high)
+	local function makeAddonStepper(parent, key, label, x, y, w, step, low, high)
 		local minus = makeAddonBtn(parent, "-", x, y, 34)
 		local valBtn = makeAddonBtn(parent, "", x + 40, y, w - 80)
 		local plus = makeAddonBtn(parent, "+", x + w - 34, y, 34)
 		local function sync()
 			Config[key] = math.clamp(Config[key], low, high)
-			valBtn.Text = tr(labelKey) .. ": " .. string.format("%g", Config[key])
+			valBtn.Text = label .. ": " .. string.format("%g", Config[key])
 		end
 		sync()
-		onLangChanged(sync)
 		minus.MouseButton1Click:Connect(function() Config[key] -= step; sync() end)
 		plus.MouseButton1Click:Connect(function() Config[key] += step; sync() end)
 	end
@@ -1331,46 +1051,56 @@ local function buildCombatAndEsp()
 		UDim2.new(1, -36, 0, 24), UDim2.fromOffset(18, 6), 1, Enum.TextXAlignment.Left
 	combatStatus.TextColor3, combatStatus.Font, combatStatus.TextSize, combatStatus.ZIndex =
 		Color3.fromRGB(190, 255, 215), Enum.Font.GothamBold, 11.5, 5
+	combatStatus.Text = "Combat Ready (Target: Player)"
 
 	local lockedTarget: Model? = nil
 
-	local modeBtn = makeAddonBtn(pages.Combat, "", 18, 34, 320)
+	local modeBtn = makeAddonBtn(pages.Combat, "Target: PLAYER", 18, 34, 320)
 	modeBtn.BackgroundColor3 = Color3.fromRGB(122, 74, 245)
-
-	local function syncCombatLabels()
-		combatStatus.Text = string.format(tr("CombatReady"), State.TargetMode)
-		modeBtn.Text = string.format(tr("TargetBtn"), string.upper(State.TargetMode))
-	end
-	syncCombatLabels()
-	onLangChanged(syncCombatLabels)
-
 	modeBtn.MouseButton1Click:Connect(function()
 		State.TargetMode = (State.TargetMode == "Player") and "Mob" or "Player"
 		lockedTarget = nil
-		syncCombatLabels()
-		combatStatus.Text = string.format(tr("TargetSwitched"), State.TargetMode)
+		modeBtn.Text = "Target: " .. (State.TargetMode == "Player" and "PLAYER" or "MOB")
+		combatStatus.Text = "Target switched to " .. State.TargetMode
 	end)
 
+	-- Nút nổi ngoài menu để bật/tắt silent aim, kéo được.
 	local floatMode: string? = nil
-	local floatBtn = Instance.new("TextButton", screenGui)
-	floatBtn.Size, floatBtn.Position = UDim2.fromOffset(62, 62), UDim2.new(1, -90, 0.5, -31)
-	floatBtn.Font, floatBtn.TextSize, floatBtn.TextColor3 = Enum.Font.GothamBold, 12, Color3.new(1, 1, 1)
-	floatBtn.Visible, floatBtn.Active, floatBtn.ZIndex = false, true, 60
-	Instance.new("UICorner", floatBtn).CornerRadius = UDim.new(0, 16)
-	local floatStroke = Instance.new("UIStroke", floatBtn)
-	floatStroke.Color, floatStroke.Thickness, floatStroke.ApplyStrokeMode = Color3.new(1, 1, 1), 1.5, Enum.ApplyStrokeMode.Border
-	local floatDragged = makeDraggable(floatBtn)
+	local RED = Color3.fromRGB(255, 45, 55)
+	local function makeOutsideButton(text, offsetY)
+		local b = Instance.new("TextButton", screenGui)
+		b.Size, b.Position = UDim2.fromOffset(132, 44), UDim2.new(1, -150, 0.5, offsetY)
+		b.BackgroundColor3, b.BorderSizePixel = Color3.fromRGB(17, 15, 18), 0
+		b.Font, b.TextSize, b.TextColor3, b.Text = Enum.Font.Cartoon, 17, RED, text
+		b.TextStrokeTransparency = 0.4
+		b.Visible, b.Active, b.ZIndex = false, true, 60
+		Instance.new("UICorner", b).CornerRadius = UDim.new(0, 10)
+		local stroke = Instance.new("UIStroke", b)
+		stroke.Color, stroke.Thickness, stroke.ApplyStrokeMode = Color3.fromRGB(150, 20, 28), 2, Enum.ApplyStrokeMode.Border
+		return b, stroke, makeDraggable(b)
+	end
+	local floatBtn, floatStroke, floatDragged = makeOutsideButton("Aim", -80)
+	local switchBtn, _, switchDragged = makeOutsideButton("Đổi mục tiêu", -28)
+	local soruBtn, _, soruDragged = makeOutsideButton("Soru Aim", 24)
+	local manualTarget: Model? = nil
+	local shownModel: Model? = nil
+	local soruUntil = 0
+
+	local function refreshOutside()
+		soruBtn.Visible = State.SoruAim
+		switchBtn.Visible = floatMode ~= nil or State.Aimbot or State.SoruAim
+	end
 
 	local function refreshFloat()
 		floatBtn.Visible = floatMode ~= nil
 		if floatMode then
 			local on = State[floatMode]
-			local tag = (floatMode == "Silent360") and "AIM 360" or (floatMode == "SoruAim" and "SORU" or "AIM")
-			floatBtn.Text = tag .. "\n" .. (on and ("✓ " .. tr("FloatOn")) or tr("FloatOff"))
-			floatBtn.BackgroundColor3 = on and Color3.fromRGB(45, 125, 255) or Color3.fromRGB(26, 20, 46)
+			floatBtn.Text = (floatMode == "Silent360" and "Aim 360: " or "Aim Lock: ") .. (on and "ON" or "OFF")
+			floatStroke.Color = on and RED or Color3.fromRGB(70, 60, 65)
+			floatBtn.TextColor3 = on and RED or Color3.fromRGB(160, 150, 155)
 		end
+		refreshOutside()
 	end
-	onLangChanged(refreshFloat)
 
 	local function onSilentMenu(changed, other)
 		if State[changed] then
@@ -1392,30 +1122,22 @@ local function buildCombatAndEsp()
 		refreshFloat()
 	end)
 
-	makeAddonToggle(pages.Combat, "Silent", "Silent", 74, function() onSilentMenu("Silent", "Silent360") end)
-	makeAddonToggle(pages.Combat, "Silent360", "Silent360", 114, function() onSilentMenu("Silent360", "Silent") end)
-	makeAddonToggle(pages.Combat, "SoruAim", "SoruAim", 154, function(on)
-		if on then floatMode = "SoruAim" elseif floatMode == "SoruAim" then floatMode = nil end
-		refreshFloat()
-	end)
-	makeAddonToggle(pages.Combat, "Aimbot", "Aimbot", 194)
-	makeAddonToggle(pages.Combat, "Fast", "Fast", 234)
-	makeAddonToggle(pages.Combat, "Far", "Far", 274)
-	makeAddonToggle(pages.Combat, "Attack", "Attack", 314)
-	pages.Combat.CanvasSize = UDim2.fromOffset(0, 368)
+	makeAddonToggle(pages.Combat, "Silent", "Silent Aim (FOV)", 74, function() onSilentMenu("Silent", "Silent360") end)
+	makeAddonToggle(pages.Combat, "Silent360", "Silent Aim 360°", 114, function() onSilentMenu("Silent360", "Silent") end)
+	makeAddonToggle(pages.Combat, "Aimbot", "Aimbot (Camera)", 154, refreshOutside)
+	makeAddonToggle(pages.Combat, "SoruAim", "Soru Aim", 314, refreshOutside)
+	makeAddonToggle(pages.Combat, "Fast", "Fast Attack", 194)
+	makeAddonToggle(pages.Combat, "Far", "Far Attack", 234)
+	makeAddonToggle(pages.Combat, "Attack", "Auto Attack", 274)
 
-	makeAddonStepper(pages.Combat, "SilentRange", "SilentRange", 350, 34, 340, 25, 50, 1000)
-	makeAddonStepper(pages.Combat, "FovRadius", "FovRadius", 350, 74, 340, 25, 50, 600)
-	makeAddonStepper(pages.Combat, "SoruRange", "SoruRange", 350, 114, 340, 20, 40, 500)
-	makeAddonStepper(pages.Combat, "FarRadius", "FarRadius", 350, 154, 340, 5, 15, 95)
-	makeAddonStepper(pages.Combat, "AimbotFov", "AimbotFov", 350, 194, 340, 20, 50, 500)
-	local hookStatusBtn = makeAddonBtn(pages.Combat, tr("HookCheck"), 350, 234, 340)
+	makeAddonStepper(pages.Combat, "SilentRange", "Silent Range", 350, 34, 340, 25, 50, 1000)
+	makeAddonStepper(pages.Combat, "FovRadius", "Silent FOV", 350, 74, 340, 25, 50, 600)
+	makeAddonStepper(pages.Combat, "FarRadius", "Far Radius", 350, 114, 340, 5, 15, 95)
+	makeAddonStepper(pages.Combat, "AimbotFov", "Aimbot FOV", 350, 154, 340, 20, 50, 500)
+	local hookStatusBtn = makeAddonBtn(pages.Combat, "Hook: checking...", 350, 194, 340)
 
 	local recording, records, seen = false, {}, {}
-	local logBtn = makeAddonBtn(pages.Combat, tr("LogSkills"), 350, 274, 340)
-	onLangChanged(function()
-		if not recording then logBtn.Text = tr("LogSkills") end
-	end)
+	local logBtn = makeAddonBtn(pages.Combat, "Log Skills (15s)", 350, 234, 340)
 
 	local function isTargetValid(model: Model?): (boolean, BasePart?)
 		if not model or not model.Parent then return false, nil end
@@ -1463,10 +1185,53 @@ local function buildCombatAndEsp()
 		return out
 	end
 
+	-- Đón đầu: vị trí địch sau khoảng thời gian đòn bay tới.
 	local function predict(target: BasePart, origin: Vector3): Vector3
 		local lead = math.clamp((target.Position - origin).Magnitude / Config.ProjectileSpeed, 0, Config.MaxLead)
 		return target.Position + target.AssemblyLinearVelocity * lead
 	end
+
+	-- ---------- HITBOX: tự bật cùng aim, không có nút trên menu ----------
+	-- Không sửa HumanoidRootPart: dùng khối riêng, Anchored và không hàn, chỉ bám theo root.
+	local hitSaved = {} -- [root] = khối hitbox
+	local function restoreHitbox(root)
+		local box = hitSaved[root]
+		if box then
+			box:Destroy()
+			hitSaved[root] = nil
+		end
+	end
+	local function updateHitboxes()
+		local wanted = {}
+		if State.Silent or State.Silent360 or State.Aimbot then
+			for _, model in ipairs(targetModels()) do
+				local ok, root = isTargetValid(model)
+				if ok and root then
+					local box = hitSaved[root]
+					if not box or box.Parent ~= model then
+						if box then box:Destroy() end
+						box = Instance.new("Part")
+						box.Name = "KD_Box"
+						box.Size = Vector3.new(Config.HitboxSize, Config.HitboxSize, Config.HitboxSize)
+						box.Anchored, box.CanCollide, box.Massless, box.CastShadow = true, false, true, false
+						box.CanTouch, box.CanQuery = true, true
+						box.Transparency = 1
+						box.CFrame = root.CFrame
+						box.Parent = model
+						hitSaved[root] = box
+					end
+					box.CFrame = root.CFrame
+					wanted[root] = true
+				end
+			end
+		end
+		for root in pairs(hitSaved) do
+			if not wanted[root] then restoreHitbox(root) end
+		end
+	end
+	bindAddon(RunService.Stepped, function()
+		if State.Silent or State.Silent360 or State.Aimbot or next(hitSaved) then updateHitboxes() end
+	end)
 
 	local mouse = player:GetMouse()
 	local silentPart: BasePart? = nil
@@ -1496,7 +1261,6 @@ local function buildCombatAndEsp()
 		f.Visible = true
 	end
 	local tracerLine = newLine(Color3.fromRGB(255, 55, 75))
-	local soruLine = newLine(NEON_GLOW)
 
 	local function getFovCenter(cam: Camera)
 		if UserInputService.MouseEnabled then
@@ -1520,12 +1284,25 @@ local function buildCombatAndEsp()
 	local function updateSilentAndAimbot(root: BasePart, dt: number)
 		silentPart, silentHit = nil, nil
 		tracerLine.Visible = false
-		soruLine.Visible = false
 		fovCircle.Visible = false
 		local cam = workspace.CurrentCamera
 		if not cam then return end
 		local cx, cy = getFovCenter(cam)
+		if not (State.Silent or State.Silent360 or State.Aimbot) then
+			lockedTarget = nil
+			return
+		end
 		local candidates = getCombatTargets(root.Position, Config.SilentRange)
+
+		local fovLimit, aimLimit = Config.FovRadius, Config.AimbotFov
+		local manualOk, manualRoot = isTargetValid(manualTarget)
+		if manualOk and manualRoot and (manualRoot.Position - root.Position).Magnitude <= Config.SilentRange then
+			candidates = { { model = manualTarget, root = manualRoot } }
+			lockedTarget = manualTarget
+			fovLimit, aimLimit = math.huge, math.huge
+		else
+			manualTarget = nil
+		end
 
 		if State.Silent360 then
 			local targetRoot: BasePart? = nil
@@ -1558,7 +1335,7 @@ local function buildCombatAndEsp()
 				fovCircle.Size = UDim2.fromOffset(activeFov * 2, activeFov * 2)
 			end
 			if State.Silent then
-				local best = Config.FovRadius
+				local best = fovLimit
 				local bestRoot, bestX, bestY = nil, 0, 0
 				for _, entry in ipairs(candidates) do
 					local pt, onScreen = cam:WorldToViewportPoint(entry.root.Position)
@@ -1575,24 +1352,8 @@ local function buildCombatAndEsp()
 			end
 		end
 
-		if State.SoruAim then
-			local soruTargets = getCombatTargets(root.Position, Config.SoruRange)
-			local bestSoru = soruTargets[1]
-			if bestSoru then
-				local predicted = predict(bestSoru.root, root.Position)
-				if not silentPart then
-					silentPart = bestSoru.root
-					silentHit = CFrame.new(predicted)
-				end
-				local pt, onScreen = cam:WorldToViewportPoint(predicted)
-				if onScreen then
-					drawLine(soruLine, cx, cy, pt.X, pt.Y, 2.2)
-				end
-			end
-		end
-
 		if State.Aimbot then
-			local best = Config.AimbotFov
+			local best = aimLimit
 			local bestRoot: BasePart? = nil
 			for _, entry in ipairs(candidates) do
 				local pt, onScreen = cam:WorldToViewportPoint(entry.root.Position)
@@ -1608,6 +1369,63 @@ local function buildCombatAndEsp()
 			end
 		end
 	end
+
+	local function updateTargetAndSoru(root: BasePart, dt: number)
+		updateSilentAndAimbot(root, dt)
+		if silentPart then shownModel = silentPart.Parent end
+		if State.SoruAim and os.clock() < soruUntil then
+			local ok, chosen = isTargetValid(manualTarget)
+			if not ok then
+				local nearest = getCombatTargets(root.Position, Config.SilentRange)[1]
+				chosen = nearest and nearest.root
+			end
+			if chosen then
+				shownModel = chosen.Parent
+				silentPart, silentHit = chosen, CFrame.new(chosen.Position)
+			end
+		end
+	end
+
+	switchBtn.MouseButton1Click:Connect(function()
+		if switchDragged() then return end
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if not root then return end
+		local list = getCombatTargets(root.Position, Config.SilentRange)
+		if #list == 0 then
+			combatStatus.Text = "Không có mục tiêu trong tầm"
+			return
+		end
+		local current = manualTarget or shownModel
+		local index = 0
+		for i, entry in ipairs(list) do
+			if entry.model == current then index = i end
+		end
+		manualTarget = list[index % #list + 1].model
+		lockedTarget = manualTarget
+		combatStatus.Text = "Mục tiêu: " .. manualTarget.Name
+		switchBtn.Text = manualTarget.Name
+		task.delay(1, function() switchBtn.Text = "Đổi mục tiêu" end)
+	end)
+
+	local function startSoru()
+		soruUntil = os.clock() + Config.SoruWindow
+	end
+	bindAddon(UserInputService.InputBegan, function(input, processed)
+		if not processed and State.SoruAim and input.KeyCode == Config.SoruKey then startSoru() end
+	end)
+	soruBtn.MouseButton1Click:Connect(function()
+		if soruDragged() or not State.SoruAim then return end
+		startSoru()
+		-- Đợi một khung hình để con trỏ đã trỏ vào mục tiêu rồi mới bấm Soru.
+		task.delay(0.05, function()
+			pcall(function()
+				local vim = game:GetService("VirtualInputManager")
+				vim:SendKeyEvent(true, Config.SoruKey, false, game)
+				task.delay(0.05, function() vim:SendKeyEvent(false, Config.SoruKey, false, game) end)
+			end)
+		end)
+	end)
 
 	local function describeArg(value, depth)
 		local kind = typeof(value)
@@ -1639,13 +1457,13 @@ local function buildCombatAndEsp()
 	logBtn.MouseButton1Click:Connect(function()
 		if recording then return end
 		table.clear(records); table.clear(seen); recording = true
-		logBtn.Text = tr("Recording")
+		logBtn.Text = "Recording..."
 		task.delay(15, function()
 			recording = false
 			local txt = table.concat(records, "\n")
 			print("[kurodeck combat log]\n" .. txt)
 			local copied = setclipboard ~= nil and pcall(setclipboard, txt)
-			logBtn.Text = string.format(tr("Logged"), #records, copied and "copied" or "F9")
+			logBtn.Text = #records .. " lines (" .. (copied and "copied" or "F9") .. ")"
 		end)
 	end)
 
@@ -1671,7 +1489,7 @@ local function buildCombatAndEsp()
 				end
 				return oldIndex(self, key)
 			end))
-			hookStatusBtn.Text = tr("HookMouse")
+			hookStatusBtn.Text = "Hook: Mouse OK"
 			if getnamecallmethod then
 				local oldNamecall
 				oldNamecall = hookmetamethod(game, "__namecall", wrap(function(self, ...)
@@ -1704,31 +1522,31 @@ local function buildCombatAndEsp()
 					end
 					return oldNamecall(self, table.unpack(args, 1, args.n))
 				end))
-				hookStatusBtn.Text = tr("HookBoth")
+				hookStatusBtn.Text = "Hook: Mouse + Remote OK"
 			end
 		else
-			hookStatusBtn.Text = tr("HookUnsup")
+			hookStatusBtn.Text = "Hook: Unsupported"
 		end
 	end)
 	if not hookOk then
-		hookStatusBtn.Text = tr("HookErr")
+		hookStatusBtn.Text = "Hook: Error"
 		warn("[kurodeck] hook error:", hookErr)
 	end
 
 	-- ==================== ESP ====================
 	local espItems = {
-		{ "Name", "ESP_Name" }, { "Health", "ESP_Health" }, { "HealthBar", "ESP_HealthBar" },
-		{ "Distance", "ESP_Distance" }, { "Level", "ESP_Level" }, { "Team", "ESP_Team" },
-		{ "Bounty", "ESP_Bounty" }, { "Fruit", "ESP_Fruit" }, { "Pvp", "ESP_Pvp" },
-		{ "Weapon", "ESP_Weapon" }, { "Box", "ESP_Box" }, { "Tracer", "ESP_Tracer" },
-		{ "Chams", "ESP_Chams" }, { "TeamColor", "ESP_TeamColor" },
-		{ "MobEsp", "ESP_MobEsp" }, { "FruitDrop", "ESP_FruitDrop" }, { "ChestEsp", "ESP_ChestEsp" },
+		{ "Name", "Tên người chơi" }, { "Health", "Máu (số)" }, { "HealthBar", "Thanh máu" },
+		{ "Distance", "Khoảng cách" }, { "Level", "Level" }, { "Team", "Phe" },
+		{ "Bounty", "Bounty / Honor" }, { "Fruit", "Trái ác quỷ đang dùng" }, { "Pvp", "Trạng thái PvP" },
+		{ "Weapon", "Vũ khí đang cầm" }, { "Box", "Khung quanh người" }, { "Tracer", "Đường chỉ tới người" },
+		{ "Chams", "Tô sáng xuyên tường" }, { "TeamColor", "Màu theo phe" },
+		{ "MobEsp", "ESP quái" }, { "FruitDrop", "ESP trái rơi trên map" }, { "ChestEsp", "ESP rương" },
 	}
 	pages.ESP.CanvasSize = UDim2.fromOffset(0, #espItems * 38 + 24)
 	local espFolder = Instance.new("Folder", playerGui)
 	espFolder.Name = "kurodeckEspGuis"
-	local espMap = {}
-	local worldMap = {}
+	local espMap = {}   -- [Player] = các đối tượng vẽ
+	local worldMap = {} -- [Instance] = BillboardGui
 
 	for index, item in ipairs(espItems) do
 		State[item[1]] = false
@@ -1845,6 +1663,7 @@ local function buildCombatAndEsp()
 		end
 	end
 
+	-- ESP vật thể trên map: quái, trái rơi, rương.
 	local function updateWorldEsp(myRoot)
 		local wanted, count = {}, 0
 		local function mark(object, text, color)
@@ -1873,7 +1692,7 @@ local function buildCombatAndEsp()
 		if State.ChestEsp then
 			for _, chest in ipairs(CollectionService:GetTagged("_ChestTagged")) do
 				if chest:IsDescendantOf(workspace) and not chest:GetAttribute("IsDisabled") then
-					mark(chest, tr("Chest"), Color3.fromRGB(255, 215, 60))
+					mark(chest, "Rương", Color3.fromRGB(255, 215, 60))
 				end
 			end
 		end
@@ -1905,13 +1724,50 @@ local function buildCombatAndEsp()
 			plane.Size = Vector3.new(waterSize.X, Config.WaterHeight, waterSize.Z)
 		end
 	end
-	makeAddonToggle(pages.Movement, "WaterPlane", "WaterPlane", 282, setWaterPlane, 18, 220)
+	makeAddonToggle(pages.Movement, "WaterPlane", "WaterBase Plane", 282, setWaterPlane, 18, 220)
 
-	makeAddonToggle(pages.Misc, "V3", "V3Key", 338, nil, 18, 220)
-	makeAddonToggle(pages.Misc, "V4", "V4Key", 378, nil, 18, 220)
-	makeAddonToggle(pages.Misc, "AutoKen", "AutoKen", 338, nil, 250, 220)
-	makeAddonToggle(pages.Misc, "AutoHaki", "AutoHaki", 378, nil, 250, 220)
+	makeAddonToggle(pages.Misc, "V3", "Keybind V3 (T)", 338, nil, 18, 220)
+	makeAddonToggle(pages.Misc, "V4", "Keybind V4 (Y)", 378, nil, 18, 220)
+	makeAddonToggle(pages.Misc, "AutoKen", "Auto Ken", 338, nil, 250, 220)
+	makeAddonToggle(pages.Misc, "AutoHaki", "Auto Haki (Buso)", 378, nil, 250, 220)
 
+	local lightSaved = {}
+	local lightConn: RBXScriptConnection? = nil
+	local FADED = NumberSequence.new(0.85)
+	local function lightSet(object, property, value)
+		local old = lightSaved[object]
+		if not old then old = {}; lightSaved[object] = old end
+		if old[property] == nil then old[property] = { object[property] } end
+		object[property] = value
+	end
+	local function lighten(object)
+		if object:IsDescendantOf(playerGui) then return end
+		if object:IsA("ParticleEmitter") or object:IsA("Trail") or object:IsA("Beam") then
+			lightSet(object, "Transparency", FADED)
+		elseif object:IsA("Smoke") or object:IsA("Fire") or object:IsA("Sparkles") or object:IsA("PostEffect") then
+			lightSet(object, "Enabled", false)
+		elseif object:IsA("Sky") or object:IsA("Atmosphere") or object:IsA("Clouds") then
+			lightSet(object, "Parent", nil)
+		end
+	end
+	local function setLightLag(enable)
+		if lightConn then lightConn:Disconnect(); lightConn = nil end
+		for object, properties in pairs(lightSaved) do
+			for property, boxed in pairs(properties) do
+				pcall(function() object[property] = boxed[1] end)
+			end
+		end
+		table.clear(lightSaved)
+		if not enable then return end
+		lightSet(Lighting, "GlobalShadows", false)
+		for _, object in ipairs(Lighting:GetDescendants()) do lighten(object) end
+		for _, object in ipairs(workspace:GetDescendants()) do lighten(object) end
+		lightConn = workspace.DescendantAdded:Connect(lighten)
+	end
+	pages.Misc.CanvasSize = UDim2.fromOffset(0, 480)
+	makeAddonToggle(pages.Misc, "LightLag", "Fix Lag Nhẹ (mờ chiêu, bỏ trời)", 418, setLightLag, 18, 452)
+
+	-- Cách gọi lấy theo script công khai, chưa kiểm chứng trong game.
 	local lastHaki, hakiBusy = 0, false
 	local function updateHaki(char)
 		if os.clock() - lastHaki < Config.HakiInterval then return end
@@ -1950,7 +1806,7 @@ local function buildCombatAndEsp()
 		local targets = getCombatTargets(origin, radius)
 		if #targets == 0 then return end
 		local list = {}
-		for _, t in ipairs(targets) do table.insert(list, { t.model, t.root }) end
+		table.insert(list, { targets[1].model, targets[1].root }) -- chỉ mục tiêu gần nhất
 		attack:FireServer(Config.FastInterval)
 		hit:FireServer(targets[1].root, list)
 	end
@@ -1961,11 +1817,11 @@ local function buildCombatAndEsp()
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 		if not hum or not root or hum.Health <= 0 then
-			silentPart, silentHit, tracerLine.Visible, soruLine.Visible, fovCircle.Visible = nil, nil, false, false, false
+			silentPart, silentHit, tracerLine.Visible, fovCircle.Visible = nil, nil, false, false
 			return
 		end
 
-		updateSilentAndAimbot(root, dt)
+		updateTargetAndSoru(root, dt)
 		if State.AutoKen or State.AutoHaki then updateHaki(char) end
 
 		if (State.V3 or State.V4) and (os.clock() - lastAbility >= Config.AbilityInterval) then
@@ -1999,35 +1855,161 @@ local function buildCombatAndEsp()
 			end
 		end
 
-		if os.clock() - espTick >= 0.05 then
+		local anyEsp = next(espMap) ~= nil
+		for i = 1, 13 do anyEsp = anyEsp or State[espItems[i][1]] end
+		if anyEsp and os.clock() - espTick >= 0.05 then
 			espTick = os.clock()
 			for _, plr in ipairs(Players:GetPlayers()) do
 				if plr ~= player then updateEsp(plr, root, workspace.CurrentCamera) end
 			end
 		end
-		if os.clock() - worldTick >= 0.5 then
+		if (State.MobEsp or State.FruitDrop or State.ChestEsp or next(worldMap)) and os.clock() - worldTick >= 0.5 then
 			worldTick = os.clock()
 			updateWorldEsp(root)
 		end
 	end)
 
 	screenGui.Destroying:Once(function()
-		State.Silent = false; State.Silent360 = false; State.SoruAim = false; State.Aimbot = false; State.Attack = false
+		State.Silent = false; State.Silent360 = false; State.Aimbot = false; State.Attack = false
 		for _, c in ipairs(addonConns) do c:Disconnect() end
 		silentPart, silentHit = nil, nil
+		for part in pairs(hitSaved) do restoreHitbox(part) end
 		for plr in pairs(espMap) do clearEsp(plr) end
 		setWaterPlane(false)
+		setLightLag(false)
 		espFolder:Destroy()
 		aimGui:Destroy()
 	end)
 
 	switchTab("Combat")
-	setLanguage(state.lang)
 end
 buildCombatAndEsp()
 
+-- ==================== LÀM ĐẸP + HIỆU ỨNG ====================
+local function polishMenu(withSplash)
+	local Tween = game:GetService("TweenService")
+	local function tween(object, seconds, goal, style)
+		local t = Tween:Create(object, TweenInfo.new(seconds, style or Enum.EasingStyle.Quint, Enum.EasingDirection.Out), goal)
+		t:Play()
+		return t
+	end
+	local PURPLE, CYAN = Color3.fromRGB(150, 100, 255), Color3.fromRGB(65, 195, 255)
+
+	-- Thu phóng quanh tâm; vị trí trên màn hình giữ nguyên.
+	mainFrame.AnchorPoint, mainFrame.Position = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
+	local scale = Instance.new("UIScale", mainFrame)
+
+	-- Nút: viền mờ, sáng lên khi rê chuột, nhún khi bấm.
+	local function dress(button)
+		if not button:IsA("TextButton") or button.BackgroundTransparency >= 0.9 then return end
+		local stroke = button:FindFirstChildOfClass("UIStroke")
+		if not stroke then
+			stroke = Instance.new("UIStroke", button)
+			stroke.ApplyStrokeMode, stroke.Color, stroke.Thickness = Enum.ApplyStrokeMode.Border, PURPLE, 1
+			stroke.Transparency = 0.7
+		end
+		local press = Instance.new("UIScale", button)
+		local rest = stroke.Transparency
+		button.MouseEnter:Connect(function() tween(stroke, 0.2, { Transparency = 0, Thickness = 1.6 }) end)
+		button.MouseLeave:Connect(function()
+			tween(stroke, 0.3, { Transparency = rest, Thickness = 1 })
+			tween(press, 0.2, { Scale = 1 })
+		end)
+		button.MouseButton1Down:Connect(function() tween(press, 0.08, { Scale = 0.96 }) end)
+		button.MouseButton1Up:Connect(function() tween(press, 0.25, { Scale = 1 }, Enum.EasingStyle.Back) end)
+	end
+	for _, object in ipairs(mainFrame:GetDescendants()) do dress(object) end
+	mainFrame.DescendantAdded:Connect(function(object) task.defer(dress, object) end)
+
+	-- Đổi tab: trang trượt vào từ bên phải.
+	for _, page in pairs(pages) do
+		local home = page.Position
+		page:GetPropertyChangedSignal("Visible"):Connect(function()
+			if page.Visible then
+				page.Position = home + UDim2.fromOffset(40, 0)
+				tween(page, 0.35, { Position = home })
+			end
+		end)
+	end
+
+	-- Đốm sáng bay nhẹ phía sau nội dung.
+	local sparks = Instance.new("Frame", mainFrame)
+	sparks.Size, sparks.BackgroundTransparency, sparks.ZIndex = UDim2.fromScale(1, 1), 1, 2
+	for i = 1, 14 do
+		local dot = Instance.new("Frame", sparks)
+		local size = 2 + i % 4
+		dot.Size, dot.BorderSizePixel, dot.ZIndex = UDim2.fromOffset(size, size), 0, 2
+		dot.BackgroundColor3 = i % 2 == 0 and CYAN or PURPLE
+		Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
+		local x = (i * 0.137) % 1
+		dot.Position, dot.BackgroundTransparency = UDim2.fromScale(x, 1.05), 0.25
+		task.delay(i * 0.35, function()
+			if not dot.Parent then return end
+			Tween:Create(dot, TweenInfo.new(5 + i % 5, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, -1),
+				{ Position = UDim2.fromScale((x + 0.08) % 1, -0.05), BackgroundTransparency = 1 }):Play()
+		end)
+	end
+
+	-- Mỗi lần mở menu: phóng ra có độ nảy.
+	mainFrame:GetPropertyChangedSignal("Visible"):Connect(function()
+		if mainFrame.Visible then
+			scale.Scale = 0.7
+			tween(scale, 0.45, { Scale = 1 }, Enum.EasingStyle.Back)
+		end
+	end)
+
+	if not withSplash then return end
+
+	-- Màn mở đầu: avatar, vòng sáng xoay, thanh tải.
+	mainFrame.Visible = false
+	local splash = Instance.new("ScreenGui")
+	splash.Name, splash.IgnoreGuiInset, splash.DisplayOrder, splash.ResetOnSpawn = "KuroDeckSplash", true, 2001, false
+	splash.Parent = playerGui
+	local function frame(class, width, height, y)
+		local f = Instance.new(class, splash)
+		f.AnchorPoint, f.Size, f.Position = Vector2.new(0.5, 0.5), UDim2.fromOffset(width, height), UDim2.new(0.5, 0, 0.5, y)
+		f.BackgroundColor3, f.BorderSizePixel = Color3.fromRGB(22, 16, 40), 0
+		Instance.new("UICorner", f).CornerRadius = UDim.new(1, 0)
+		return f
+	end
+	local picture = frame("ImageLabel", 0, 0, -50)
+	picture.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(player.UserId) .. "&w=150&h=150"
+	local ring = Instance.new("UIStroke", picture)
+	ring.Thickness = 4
+	local gradient = Instance.new("UIGradient", ring)
+	gradient.Color = ColorSequence.new(CYAN, Color3.fromRGB(255, 65, 155))
+	local title = frame("TextLabel", 360, 34, 36)
+	title.BackgroundTransparency, title.Text = 1, "KuroDeck Farm"
+	title.Font, title.TextSize, title.TextColor3, title.TextTransparency = Enum.Font.GothamBlack, 26, Color3.new(1, 1, 1), 1
+	local hello = frame("TextLabel", 360, 20, 62)
+	hello.BackgroundTransparency, hello.Text = 1, "Xin chào, " .. tostring(player.DisplayName)
+	hello.Font, hello.TextSize, hello.TextColor3, hello.TextTransparency = Enum.Font.Gotham, 14, CYAN, 1
+	local bar = frame("Frame", 240, 6, 90)
+	local fill = Instance.new("Frame", bar)
+	fill.Size, fill.BackgroundColor3, fill.BorderSizePixel = UDim2.fromScale(0, 1), PURPLE, 0
+	Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
+
+	task.spawn(function()
+		pcall(function()
+			tween(picture, 0.6, { Size = UDim2.fromOffset(104, 104) }, Enum.EasingStyle.Back)
+			tween(gradient, 1.8, { Rotation = 360 }, Enum.EasingStyle.Linear)
+			tween(title, 0.6, { TextTransparency = 0 })
+			tween(hello, 0.9, { TextTransparency = 0 })
+			tween(fill, 1.5, { Size = UDim2.fromScale(1, 1) }, Enum.EasingStyle.Sine).Completed:Wait()
+			tween(picture, 0.25, { Size = UDim2.fromOffset(0, 0) })
+			tween(title, 0.25, { TextTransparency = 1 })
+			tween(hello, 0.25, { TextTransparency = 1 })
+			tween(bar, 0.25, { Size = UDim2.fromOffset(0, 6) }).Completed:Wait()
+		end)
+		splash:Destroy()
+		if screenGui.Parent then mainFrame.Visible = true end
+	end)
+end
+polishMenu(false)
+
 -- ==================== MỞ ĐẦU: GIỌT NƯỚC ====================
 local function playIntro()
+	local TweenService = game:GetService("TweenService")
 	local oldIntro = playerGui:FindFirstChild("KuroDeckIntro")
 	if oldIntro then oldIntro:Destroy() end
 	mainFrame.Visible, miniCircle.Visible = false, false
